@@ -102,6 +102,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     setupButtons();
     setupDragDrop();
     setupDirtyTracking();
+    setupListPaste();
 
     // Register the listener and wait for the Rust event system to confirm it,
     // then tell the backend we're ready. The backend will immediately emit any
@@ -187,6 +188,46 @@ function setupDirtyTracking() {
             await getCurrentWindow().destroy();
         }
     });
+}
+
+/// Inputs marked data-paste-list turn a pasted multi-line list (one item per
+/// line, as copied from a website's tag list) into ComicInfo's comma-separated
+/// form. A single-line <input> would otherwise strip the line breaks and run
+/// the items together ("PaizuriBlowjobBusty").
+function setupListPaste() {
+    document.querySelectorAll('input[data-paste-list]').forEach(input => {
+        input.addEventListener('paste', (event) => {
+            const text = event.clipboardData?.getData('text/plain') ?? '';
+            if (!/[\r\n]/.test(text)) return; // single line: normal paste
+
+            const items = text
+                .split(/[\r\n]+/)
+                .map(line => line.trim().replace(/^,+|,+$/g, '').trim())
+                .filter(line => line !== '');
+            if (items.length === 0) return;
+            event.preventDefault();
+
+            insertListItems(input, items);
+            // Programmatic edits fire no input event, so dirty tracking would
+            // miss them.
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
+}
+
+/// Insert `items` at the caret (replacing any selection), comma-separated with
+/// no spaces, adding the commas needed to join them with whatever text is
+/// already either side.
+function insertListItems(input, items) {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const before = input.value.slice(0, start);
+    const after = input.value.slice(end);
+
+    const prefix = before.trim() !== '' && !/,\s*$/.test(before) ? ',' : '';
+    const suffix = after.trim() !== '' && !/^\s*,/.test(after) ? ',' : '';
+
+    input.setRangeText(prefix + items.join(',') + suffix, start, end, 'end');
 }
 
 /// Ask before throwing away edits. Returns true when it is safe to proceed.
