@@ -149,20 +149,40 @@ function applyTheme(theme) {
 
 function setupTabs() {
     tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            const tabName = tab.dataset.tab;
-
-            // Update active tab
-            tabs.forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
-
-            // Update visible content
-            document.querySelectorAll('.tab-content').forEach(content => {
-                content.classList.remove('active');
-            });
-            document.getElementById(`tab-${tabName}`).classList.add('active');
-        });
+        tab.addEventListener('click', () => activateTab(tab));
     });
+
+    // Ctrl+Tab / Ctrl+Shift+Tab cycle through the tabs, as in a browser.
+    // Capture phase, so a focused field can't swallow it first.
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey) return;
+        event.preventDefault();
+        // Don't switch tabs underneath the "Saving…"/"Opening…" overlay.
+        if (!loadingOverlay.classList.contains('hidden')) return;
+
+        const list = Array.from(tabs);
+        const current = list.findIndex(t => t.classList.contains('active'));
+        const step = event.shiftKey ? -1 : 1;
+        activateTab(list[(current + step + list.length) % list.length]);
+    }, true);
+}
+
+/// Show `tab`'s pane, and focus its first field unless focus is already on
+/// one of that pane's fields (as when revealField() targets a specific one).
+function activateTab(tab) {
+    tabs.forEach(t => t.classList.toggle('active', t === tab));
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+    const pane = document.getElementById(`tab-${tab.dataset.tab}`);
+    pane.classList.add('active');
+
+    if (!pane.contains(document.activeElement)) {
+        const first = pane.querySelector(
+            'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'
+        );
+        if (first) first.focus();
+    }
 }
 
 function setupButtons() {
@@ -478,7 +498,7 @@ function revealField({ element }) {
     if (pane) {
         const tabName = pane.id.replace(/^tab-/, '');
         const tab = document.querySelector(`.tab[data-tab="${tabName}"]`);
-        if (tab) tab.click();
+        if (tab) activateTab(tab);
     }
     element.focus();
     element.reportValidity();
