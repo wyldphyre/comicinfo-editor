@@ -47,6 +47,9 @@ const loadingOverlay = document.getElementById('loading-overlay');
 const loadingText = document.getElementById('loading-text');
 const dropZone = document.getElementById('drop-zone');
 const btnTheme = document.getElementById('btn-theme');
+const titleInput = document.getElementById('title');
+const seriesInput = document.getElementById('series');
+const btnSeriesToTitle = document.getElementById('btn-series-to-title');
 
 // Field mapping from form IDs to ComicInfo JSON keys (PascalCase from Rust serde)
 const fieldMap = {
@@ -103,6 +106,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     setupDragDrop();
     setupDirtyTracking();
     setupListPaste();
+    setupSeriesToTitle();
 
     // Register the listener and wait for the Rust event system to confirm it,
     // then tell the backend we're ready. The backend will immediately emit any
@@ -208,6 +212,40 @@ function setupDirtyTracking() {
             await getCurrentWindow().destroy();
         }
     });
+}
+
+/// The button at the end of Series moves its text into Title and empties
+/// Series. Overwriting a different, non-empty Title asks first.
+function setupSeriesToTitle() {
+    seriesInput.addEventListener('input', updateSeriesToTitleButton);
+
+    btnSeriesToTitle.addEventListener('click', async () => {
+        const value = seriesInput.value.trim();
+        if (value === '') return;
+
+        const existing = titleInput.value.trim();
+        if (existing !== '' && existing !== value) {
+            const replace = await ask(
+                `Replace the Title "${existing}" with "${value}"?`,
+                { title: 'Replace Title', kind: 'warning' }
+            );
+            if (!replace) return;
+        }
+
+        titleInput.value = value;
+        seriesInput.value = '';
+        // Programmatic edits fire no input event: report them so the file is
+        // marked dirty and the button state follows.
+        for (const input of [titleInput, seriesInput]) {
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        titleInput.focus();
+    });
+}
+
+/// Only offer the move when there is something in Series to move.
+function updateSeriesToTitleButton() {
+    btnSeriesToTitle.disabled = seriesInput.value.trim() === '';
 }
 
 /// Inputs marked data-paste-list turn a pasted multi-line list (one item per
@@ -551,6 +589,7 @@ function populateForm(data) {
         }
     } finally {
         isPopulating = false;
+        updateSeriesToTitleButton();
     }
 }
 
