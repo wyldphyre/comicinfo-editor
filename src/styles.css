@@ -275,6 +275,43 @@ body {
     gap: 16px;
 }
 
+/* An input with a small button attached to its right-hand end. */
+.input-with-action {
+    display: flex;
+    gap: 6px;
+}
+
+.input-with-action input {
+    flex: 1;
+    min-width: 0;
+}
+
+.field-action {
+    flex: none;
+    padding: 0 12px;
+    background-color: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.field-action:hover:not(:disabled),
+.field-action:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.field-action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .form-row .form-group {
     flex: 1;
 }
