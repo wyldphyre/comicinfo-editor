@@ -26,8 +26,7 @@ comicinfo-editor/
 │   ├── Cargo.toml          # Rust dependencies
 │   ├── tauri.conf.json     # App configuration
 │   └── capabilities/       # Tauri permissions
-├── .vscode/                # VS Code debug config
-└── package.json
+└── .vscode/                # VS Code debug config
 ```
 
 ## Implemented Features
@@ -75,7 +74,6 @@ comicinfo-editor/
 
 ### Prerequisites
 - Rust (install via rustup)
-- Node.js
 - Tauri CLI: `cargo install tauri-cli`
 
 ### Run Development Server

@@ -531,7 +531,7 @@ dependencies = [
 
 [[package]]
 name = "comicinfo-editor"
-version = "1.14.1"
+version = "1.14.2"
 dependencies = [
  "base64 0.22.1",
  "glob",
