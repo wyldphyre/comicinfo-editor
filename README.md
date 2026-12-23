@@ -31,7 +31,6 @@ Download the latest release for your platform from the [Releases](https://github
 
 Prerequisites:
 - [Rust](https://rustup.rs/)
-- [Node.js](https://nodejs.org/)
 - Tauri CLI: `cargo install tauri-cli`
 - For RAR/CBR conversion: `brew install unar` (macOS)
 
@@ -39,9 +38,6 @@ Prerequisites:
 # Clone the repository
 git clone https://github.com/yourusername/comicinfo-editor.git
 cd comicinfo-editor
-
-# Install dependencies
-npm install
 
 # Run in development mode
 cargo tauri dev
