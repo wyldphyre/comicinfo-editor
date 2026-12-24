@@ -3,6 +3,7 @@ mod filename_parser;
 pub mod cli;
 
 use comicinfo::ComicInfo;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fs::File;
 use std::io::{Read, Seek, Write};
@@ -89,8 +90,9 @@ fn find_comic_info<R: std::io::Read + std::io::Seek>(
 ) -> Option<(usize, String)> {
     let mut best: Option<(usize, String, usize)> = None;
     for i in 0..archive.len() {
-        let Some(name) = archive.name_for_index(i) else { continue };
-        if !is_comic_info_name(name) {
+        // A name zip can't decode is never ComicInfo.xml.
+        let Some(Ok(name)) = archive.name_for_index(i) else { continue };
+        if !is_comic_info_name(&name) {
             continue;
         }
         let depth = name.matches('/').count();
@@ -167,8 +169,8 @@ fn read_archive_full(path: &str) -> Result<OpenResult, String> {
 
     let mut images: Vec<(String, usize)> = Vec::new();
     for i in 0..archive.len() {
-        if let Some(name) = archive.name_for_index(i) {
-            if is_page_entry(name) {
+        if let Some(Ok(name)) = archive.name_for_index(i) {
+            if is_page_entry(&name) {
                 images.push((name.to_string(), i));
             }
         }
@@ -320,7 +322,7 @@ pub fn write_comic_info(path: &str, comic_info: ComicInfo) -> Result<(), String>
     // Auto-populate PageCount if not provided
     if comic_info.page_count.is_none() {
         let count = (0..archive.len())
-            .filter_map(|i| archive.name_for_index(i))
+            .filter_map(|i| archive.name_for_index(i)?.ok())
             .filter(|name| is_page_entry(name))
             .count();
         comic_info.page_count = Some(i32::try_from(count).unwrap_or(i32::MAX));
@@ -340,22 +342,26 @@ pub fn write_comic_info(path: &str, comic_info: ComicInfo) -> Result<(), String>
 
         for i in 0..archive.len() {
             let entry = archive.by_index(i).map_err(|e| format!("Failed to read archive entry: {}", e))?;
-            let name = entry.name().to_string();
-
-            if Some(&name) == target.as_ref() {
-                writer.start_file(&name, xml_options).map_err(|e| format!("Failed to write entry: {}", e))?;
-                writer.write_all(xml_content.as_bytes()).map_err(|e| format!("Failed to write content: {}", e))?;
-            } else if is_comic_info_name(&name) {
-                // A second ComicInfo.xml elsewhere in the archive (a different
-                // casing, or a leftover nested copy) now holds stale metadata
-                // that contradicts the one we just wrote. Drop it rather than
-                // leave readers to choose between them.
-                continue;
-            } else {
-                // Copy the raw, already-compressed bytes straight through. This
-                // preserves each entry's original compression method and skips a
-                // needless decompress/recompress round-trip.
-                writer.raw_copy_file(entry).map_err(|e| format!("Failed to copy entry: {}", e))?;
+            // A name zip can't decode can't be ComicInfo.xml: it falls
+            // through to the raw copy, so the entry is kept rather than lost.
+            match entry.name().ok().map(Cow::into_owned) {
+                Some(name) if Some(&name) == target.as_ref() => {
+                    writer.start_file(&name, xml_options).map_err(|e| format!("Failed to write entry: {}", e))?;
+                    writer.write_all(xml_content.as_bytes()).map_err(|e| format!("Failed to write content: {}", e))?;
+                }
+                Some(name) if is_comic_info_name(&name) => {
+                    // A second ComicInfo.xml elsewhere in the archive (a different
+                    // casing, or a leftover nested copy) now holds stale metadata
+                    // that contradicts the one we just wrote. Drop it rather than
+                    // leave readers to choose between them.
+                    continue;
+                }
+                _ => {
+                    // Copy the raw, already-compressed bytes straight through. This
+                    // preserves each entry's original compression method and skips a
+                    // needless decompress/recompress round-trip.
+                    writer.raw_copy_file(entry).map_err(|e| format!("Failed to copy entry: {}", e))?;
+                }
             }
         }
 
@@ -725,7 +731,7 @@ mod tests {
 
     fn entry_names(path: &Path) -> Vec<String> {
         let archive = ZipArchive::new(File::open(path).unwrap()).unwrap();
-        archive.file_names().map(String::from).collect()
+        archive.file_names().map(|n| n.unwrap().into_owned()).collect()
     }
 
     fn read_entry(path: &Path, name: &str) -> Vec<u8> {
